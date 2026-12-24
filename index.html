@@ -456,14 +456,25 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const flows = []; let estimated = false;
     let lastKnown = null;
     m.coupons.forEach(c => { if (c.v) lastKnown = c.v; });
-    let knownBefore = null;
+    // неизвестный купон: текущая ставка × номинал на дату выплаты (у амортизационных номинал падает);
+    // запасной вариант — последний известный купон, пересчитанный на номинал
+    let knownBefore = null, knownFace = null, prevD = null;
     m.coupons.forEach(c => {
-      if (c.v) knownBefore = c.v;
+      if (c.v) { knownBefore = c.v; knownFace = c.face || null; }
       if (c.d > from && (!end || c.d <= end)) {
         let v = c.v;
-        if (!v) { v = knownBefore || lastKnown || m.couponValue || 0; estimated = true; }
+        if (!v) {
+          const days = m.couponPeriod || (prevD ? Math.round((c.d - prevD) / DAY) : 0);
+          if (m.couponPercent && c.face && days) v = c.face * m.couponPercent / 100 * days / 365;
+          else {
+            v = knownBefore || lastKnown || m.couponValue || 0;
+            if (knownBefore && knownFace && c.face) v = knownBefore * c.face / knownFace;
+          }
+          estimated = true;
+        }
         flows.push({ d: c.d, v, type: 'coupon', est: !c.v });
       }
+      prevD = c.d;
     });
     let paid = 0;
     (m.amorts || []).forEach(a => {
